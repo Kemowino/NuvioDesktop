@@ -13,8 +13,27 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v6
 
-      - name: Fetch macOS x86_64 runtime
-        run: git lfs pull --include="composeApp/src/desktopMain/native/macos/runtime/x86_64/**" --exclude=""
+      - name: Fetch macOS x86_64 runtime (from official release DMG)
+        run: |
+          set -euo pipefail
+          DMG_URL=$(curl -fsSL https://api.github.com/repos/NuvioMedia/NuvioDesktop/releases \
+            | python3 -c "import sys, json; releases=json.load(sys.stdin); print(next(a['browser_download_url'] for r in releases for a in r.get('assets', []) if 'macOS-x86_64' in a['name'] and a['name'].endswith('.dmg')))")
+          echo "Downloading runtime from: $DMG_URL"
+          curl -fsSL -o /tmp/nuvio.dmg "$DMG_URL"
+          MOUNT_DIR=$(hdiutil attach /tmp/nuvio.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\// {print $NF; exit}')
+          JAR=$(find "$MOUNT_DIR" -name "composeApp*.jar" | head -n 1)
+          TMP_EXT="/tmp/nuvio-runtime"
+          mkdir -p "$TMP_EXT"
+          unzip -o -j "$JAR" "native/macos/*" -d "$TMP_EXT"
+          OUT="composeApp/src/desktopMain/native/macos/runtime/x86_64"
+          find "$OUT" -type f | while read -r target; do
+            fname=$(basename "$target")
+            if [[ -f "$TMP_EXT/$fname" ]]; then
+              cp -f "$TMP_EXT/$fname" "$target"
+            fi
+          done
+          hdiutil detach "$MOUNT_DIR" -quiet || true
+          python3 scripts/check-macos-libmpv.py "$OUT"
 
       - name: Set up Java
         uses: actions/setup-java@v5
