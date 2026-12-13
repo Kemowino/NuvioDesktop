@@ -28,15 +28,20 @@ jobs:
           if [[ -n "$LIBMPV" ]]; then
             SRC_DIR=$(dirname "$LIBMPV")
             echo "Copying dylibs from: $SRC_DIR"
-            cp -fL "$SRC_DIR"/*.dylib "$OUT/"
+            find "$SRC_DIR" -name "*.dylib" -exec cp -fL {} "$OUT/" \;
           else
             JAR=$(find "$MOUNT_DIR/Nuvio.app" -name "composeApp*.jar" | head -n 1)
             echo "Extracting dylibs from JAR: $JAR"
             unzip -o -j "$JAR" "*.dylib" -d "$OUT/"
           fi
 
+          for f in "$OUT"/*.dylib; do
+            chmod u+w "$f"
+            install_name_tool -add_rpath "@loader_path" "$f" 2>/dev/null || true
+          done
+
           hdiutil detach "$MOUNT_DIR" -quiet || true
-          python3 scripts/check-macos-libmpv.py "$OUT"
+          DYLD_LIBRARY_PATH="$OUT" python3 scripts/check-macos-libmpv.py "$OUT"
 
       - name: Set up Java
         uses: actions/setup-java@v5
