@@ -21,17 +21,24 @@ jobs:
           echo "Downloading runtime from: $DMG_URL"
           curl -fsSL -o /tmp/nuvio.dmg "$DMG_URL"
           MOUNT_DIR=$(hdiutil attach /tmp/nuvio.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\// {print $NF; exit}')
-          JAR=$(find "$MOUNT_DIR" -name "composeApp*.jar" | head -n 1)
+          JAR=$(find "$MOUNT_DIR" -name "composeApp*.jar" | head -n 1 || true)
           TMP_EXT="/tmp/nuvio-runtime"
           mkdir -p "$TMP_EXT"
-          unzip -o -j "$JAR" "native/macos/*" -d "$TMP_EXT"
           OUT="composeApp/src/desktopMain/native/macos/runtime/x86_64"
+
           find "$OUT" -type f | while read -r target; do
             fname=$(basename "$target")
-            if [[ -f "$TMP_EXT/$fname" ]]; then
-              cp -f "$TMP_EXT/$fname" "$target"
+            found=$(find "$MOUNT_DIR/Nuvio.app" -name "$fname" -type f | head -n 1 || true)
+            if [[ -n "$found" ]]; then
+              cp -f "$found" "$target"
+            elif [[ -n "$JAR" ]]; then
+              unzip -o -j "$JAR" "*/$fname" -d "$TMP_EXT" >/dev/null 2>&1 || true
+              if [[ -f "$TMP_EXT/$fname" ]]; then
+                cp -f "$TMP_EXT/$fname" "$target"
+              fi
             fi
           done
+
           hdiutil detach "$MOUNT_DIR" -quiet || true
           python3 scripts/check-macos-libmpv.py "$OUT"
 
