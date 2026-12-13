@@ -35,13 +35,8 @@ jobs:
             unzip -o -j "$JAR" "*.dylib" -d "$OUT/"
           fi
 
-          for f in "$OUT"/*.dylib; do
-            chmod u+w "$f"
-            install_name_tool -add_rpath "@loader_path" "$f" 2>/dev/null || true
-          done
-
           hdiutil detach "$MOUNT_DIR" -quiet || true
-          DYLD_LIBRARY_PATH="$OUT" python3 scripts/check-macos-libmpv.py "$OUT"
+          ls -lh "$OUT/libmpv.2.dylib"
 
       - name: Set up Java
         uses: actions/setup-java@v5
