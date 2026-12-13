@@ -1,0 +1,55 @@
+name: Build macOS Intel DMG
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-macos-intel:
+    name: macOS x86_64
+    runs-on: macos-15-intel
+    env:
+      LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_DESKTOP_LOCAL_PROPERTIES_BASE64 }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v6
+
+      - name: Fetch macOS x86_64 runtime
+        run: git lfs pull --include="composeApp/src/desktopMain/native/macos/runtime/x86_64/**" --exclude=""
+
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Write local.properties
+        run: |
+          if [[ -n "${LOCAL_PROPERTIES_BASE64}" ]]; then
+            printf '%s' "${LOCAL_PROPERTIES_BASE64}" | base64 --decode > local.properties
+          else
+            touch local.properties
+          fi
+
+      - name: Build unsigned Intel DMG
+        env:
+          NUVIO_MACOS_NOTARY_KEYCHAIN_PROFILE: ''
+          NUVIO_MACOS_SIGNING_IDENTITY: ''
+        run: |
+          ./gradlew \
+            :composeApp:packageReleaseDmg \
+            -Pnuvio.macos.arch=x86_64 \
+            -Pcompose.desktop.packaging.checkJdkVendor=false \
+            --no-configuration-cache \
+            --no-daemon \
+            --stacktrace
+
+      - name: Upload DMG
+        uses: actions/upload-artifact@v7
+        with:
+          name: nuvio-desktop-macos-x86_64
+          path: composeApp/build/compose/release-dmgs/*.dmg
+          if-no-files-found: error
+          retention-days: 14
