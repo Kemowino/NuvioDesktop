@@ -22,18 +22,17 @@ jobs:
           curl -fsSL -o /tmp/nuvio.dmg "$DMG_URL"
           MOUNT_DIR=$(hdiutil attach /tmp/nuvio.dmg -nobrowse -readonly | awk -F'\t' '/\/Volumes\// {print $NF; exit}')
           OUT="composeApp/src/desktopMain/native/macos/runtime/x86_64"
-          mkdir -p "$OUT"
 
-          LIBMPV=$(find "$MOUNT_DIR/Nuvio.app" -name "libmpv.2.dylib" | head -n 1 || true)
-          if [[ -n "$LIBMPV" ]]; then
-            SRC_DIR=$(dirname "$LIBMPV")
-            echo "Copying dylibs from: $SRC_DIR"
-            find "$SRC_DIR" -name "*.dylib" -exec cp -fL {} "$OUT/" \;
-          else
-            JAR=$(find "$MOUNT_DIR/Nuvio.app" -name "composeApp*.jar" | head -n 1)
-            echo "Extracting dylibs from JAR: $JAR"
-            unzip -o -j "$JAR" "*.dylib" -d "$OUT/"
-          fi
+          LIBMPV=$(find "$MOUNT_DIR/Nuvio.app" -name "libmpv.2.dylib" | head -n 1)
+          SRC_DIR=$(dirname "$LIBMPV")
+          echo "Replacing LFS runtime dylibs from: $SRC_DIR"
+
+          find "$OUT" -type f -name "*.dylib" | while read -r target; do
+            fname=$(basename "$target")
+            if [[ -e "$SRC_DIR/$fname" ]]; then
+              cp -fL "$SRC_DIR/$fname" "$target"
+            fi
+          done
 
           hdiutil detach "$MOUNT_DIR" -quiet || true
           ls -lh "$OUT/libmpv.2.dylib"
